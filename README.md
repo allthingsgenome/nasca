@@ -7,17 +7,27 @@
 </p>
 
 <p align="center">
+  <a href="https://nasca.allthingsgenome.org"><strong>Web Portal &amp; Public Atlas</strong></a> ·
+  <a href="https://nasca.allthingsgenome.org/docs"><strong>Interactive OpenAPI Docs</strong></a> ·
+  <a href="packages/nasca-client/README.md"><strong>Pure-Python Client</strong></a> ·
+  <a href="docs/cli.md"><strong>CLI &amp; API Docs</strong></a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
   <a href="https://github.com/allthingsgenome/nasca/actions/workflows/ci.yml"><img src="https://github.com/allthingsgenome/nasca/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
 Nasca indexes raw trimmed nascent 5′ initiation FASTQs directly into compact, memory-mapped, chunked CSR binary indices (`.nsc`) paired with a decoupled SQLite metadata catalog (`catalog.sqlite`). Score thousands to tens of thousands of candidate loci, genomic BED intervals, or arbitrary DNA sequences across hundreds of libraries—with strand-specific 1-bp TSS resolution and first-class paired input-control normalization—in seconds on a single workstation.
 
+Nasca powers the live [**Nasca Atlas**](https://nasca.allthingsgenome.org) (**1,290+ libraries** across **270+ studies**, **29 species**, and **>30B effective reads** of `csRNA-seq`, `PRO-cap`, `GRO-cap`, and paired controls with hosted `hg38` and `mm39` genomes), openly queryable from the browser or programmatically over HTTP(S) with no API key required.
+
 ## Table of Contents
 
 | Section | Contents |
 | --- | --- |
 | [**Overview**](#overview) | Design overview, 5′-anchored *k*-mers, paired controls, mappability, public serving, and workstation performance |
+| [**Public Nasca Atlas (Web & API)**](#public-nasca-atlas-web--api) | Live web portal (`nasca.allthingsgenome.org`) and querying via `nasca-client`, Python (`RemoteNascaDB`), or `curl` |
 | [**Installation**](#installation) | Prerequisites, `pixi` setup (recommended), `maturin` / `pip` source builds, and pure-Python `nasca-client` |
 | [**Quick Start**](#quick-start) | End-to-end workflow from `nasca init` and `ingest-manifest` / `index` to aggregate queries and 1-bp TSS profiles |
 | [**Using the CLI**](#using-the-cli) | [Initialize and Inspect a Database](#initialize-and-inspect-a-database) · [Ingest Manifests and Index Libraries](#ingest-manifests-and-index-libraries) · [Update Metadata and Compact Chunks](#update-metadata-and-compact-chunks) · [Build Genome Sidecars](#build-genome-sidecars-nmap-mappability--genestsvgz-gene-index) · [Run Aggregate Queries and 1-bp TSS Profiles](#run-aggregate-queries-and-1-bp-tss-profiles) · [Serve a Public Query API and Query Remotely](#serve-a-public-query-api-and-query-remotely) |
@@ -41,6 +51,95 @@ Nasca adapts the chunked CSR inverted *k*-mer index design of **Malva** (*León-
 - **Fast workstation throughput:** On a 16-core workstation (validated against `GSE199431`), Nasca compresses raw FASTQs to **< 1% of gzipped input size**, achieves **`r > 0.999` Pearson/Spearman concordance** against `bowtie2` (`MAPQ >= 20`) 5′ start counts, and scores **20,000 × 200 bp loci in ~0.9 s (36 libraries) / ~9.7 s (500 libraries, ~2.8 GB peak RSS)** into sparse `AnnData` (`.h5ad`), `Polars`, `Pandas`, or Parquet.
 
 See [Architecture & Binary Formats](docs/architecture.md), [Query Semantics](docs/query-semantics.md), and [Serving & Public API](docs/serving.md) for details.
+
+---
+
+## Public Nasca Atlas (Web & API)
+
+Explore nascent transcription initiation across **1,290+ public `csRNA-seq`, `PRO-cap`, and `GRO-cap` libraries** (270+ studies, 29 species, hosted `hg38` and `mm39` reference genomes with `.nmap` mappability and v2 gene/exon/TSS annotations) directly at:
+
+- **Web Portal:** [`https://nasca.allthingsgenome.org`](https://nasca.allthingsgenome.org)
+- **Public Query API Base URL:** `https://nasca.allthingsgenome.org` (interactive Swagger/OpenAPI spec at [`/docs`](https://nasca.allthingsgenome.org/docs))
+
+No account or API key is required for anonymous public queries (`60 req/min`, up to `10,000` aggregate query loci or `200` 1-bp profile loci per request; large scans transparently run as async `202 Accepted` jobs).
+
+### 1. Query with the Pure-Python CLI (`nasca-client`, No Rust Needed)
+
+```bash
+pip install "nasca-client[anndata] @ git+https://github.com/allthingsgenome/nasca.git#subdirectory=packages/nasca-client"
+
+export NASCA_URL="https://nasca.allthingsgenome.org"
+
+# Inspect corpus stats, hosted genomes (hg38, mm39), and filterable facets
+nasca-client info --json
+nasca-client facets
+
+# Score BED intervals on hosted hg38 (server-side FASTA + .nmap mappability by default)
+nasca-client query \
+  --bed promoters.bed \
+  --genome hg38 \
+  --where species=human \
+  --where assay_type=csRNA-seq \
+  --out promoters.parquet
+
+# Reference-free allele / enhancer / viral sequence query
+nasca-client query \
+  --seq ref=ACTGGCTAGCATGCTAGCATGCTAGC \
+  --seq alt=ACTGGCTAGCATGCTAGCATGCTAGG \
+  --where cell_type=K562,U2OS
+
+# Extract 1-bp stranded TSS initiation profiles
+nasca-client profile \
+  --bed top_promoters.bed \
+  --genome hg38 \
+  --where cell_type=K562 \
+  --out profiles.parquet
+```
+
+### 2. Query from Python (`RemoteNascaDB` or `NascaDB`)
+
+```python
+from nasca_client import RemoteNascaDB  # or: from nasca import NascaDB
+
+with RemoteNascaDB("https://nasca.allthingsgenome.org") as db:
+    print(db.info()["n_active_libraries"], db.info()["genomes"])
+
+    # Hosted hg38 BED query -> QueryResult (Polars, Pandas, SciPy CSR, or AnnData)
+    res = db.query(
+        bed="promoters.bed",
+        genome="hg38",
+        where={"species": "human", "assay_type": "csRNA-seq"},
+        include_input=True,
+    )
+    by_cell = res.aggregate_by(["cell_type"], metric="log2fc_over_input", agg="median")
+    res.write("promoters.h5ad")
+
+    # 1-bp stranded initiation profile
+    prof = db.profile(bed="top_promoters.bed", genome="hg38", where={"cell_type": "K562"})
+    prof.write("profiles.parquet")
+```
+
+### 3. Query Directly over HTTP (`curl` / R / Any Language)
+
+```bash
+# Corpus summary, hosted genomes, and request limits
+curl -fsS https://nasca.allthingsgenome.org/v1/info | python3 -m json.tool
+
+# Gene symbol autocomplete (hosted hg38 v2 gene/exon/TSS index)
+curl -fsS "https://nasca.allthingsgenome.org/v1/genomes/hg38/genes?q=MYC&limit=5"
+
+# Hosted-genome aggregate query (supports format: "json", "parquet", or "nasca-bin")
+curl -fsS -X POST https://nasca.allthingsgenome.org/v1/query \
+  -H "Content-Type: application/json" \
+  -d '{
+    "genome": "hg38",
+    "bed_intervals": [{"chrom": "chr8", "start": 127735400, "end": 127736400, "name": "MYC_prom"}],
+    "where": {"species": "human", "cell_type": "K562"},
+    "format": "json"
+  }'
+```
+
+See [`packages/nasca-client/README.md`](packages/nasca-client/README.md) and [`docs/serving.md`](docs/serving.md) for all endpoints (`/v1/query`, `/v1/profile`, `/v1/catalog/*`, `/v1/genomes/{id}/{sequence,genes}`, async `/v1/jobs/*`), Parquet responses, and self-hosting instructions.
 
 ---
 
@@ -305,11 +404,11 @@ nasca serve --config nasca-server.toml
 Query a remote server from full `nasca` using `--remote <URL>` (or `NASCA_URL` / an HTTP(S) `--db` URL, plus optional `--api-key` / `NASCA_TOKEN`):
 
 ```bash
-nasca info --remote https://nasca.example.org --json
+nasca info --remote https://nasca.allthingsgenome.org --json
 
 # Hosted-genome BED query (server-side FASTA + .nmap mappability by default; pass --no-mappability to disable)
 nasca query \
-  --remote https://nasca.example.org \
+  --remote https://nasca.allthingsgenome.org \
   --bed promoters.bed \
   --genome hg38 \
   --where species=human \
@@ -317,7 +416,7 @@ nasca query \
 
 # Remote 1-bp stranded TSS profile
 nasca profile \
-  --remote https://nasca.example.org \
+  --remote https://nasca.allthingsgenome.org \
   --bed top_promoters.bed \
   --genome hg38 \
   --where cell_type=K562 \
@@ -458,7 +557,7 @@ Pass an `http://` or `https://` URL to `NascaDB` (or import `RemoteNascaDB` dire
 ```python
 from nasca import NascaDB  # or: from nasca_client import RemoteNascaDB
 
-with NascaDB("https://nasca.example.org") as db:  # reads NASCA_TOKEN if api_key=None
+with NascaDB("https://nasca.allthingsgenome.org") as db:  # reads NASCA_TOKEN if api_key=None
     print(db.info())
     print(db.facets()["cell_type"][:10])
     print(db.studies(limit=20, offset=0))

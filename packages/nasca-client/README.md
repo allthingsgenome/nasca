@@ -1,6 +1,6 @@
 # `nasca-client`
 
-Pure-Python HTTP client (`RemoteNascaDB`), CLI (`nasca-client`), and result models (`QueryResult`, `ProfileResult`) for querying remote `nasca serve` Query API servers. No Rust toolchain is required—install on Linux, macOS, Windows, or Google Colab.
+Pure-Python HTTP client (`RemoteNascaDB`), CLI (`nasca-client`), and result models (`QueryResult`, `ProfileResult`) for querying the public [**Nasca Atlas**](https://nasca.allthingsgenome.org) (`https://nasca.allthingsgenome.org`) or any self-hosted `nasca serve` Query API server. No Rust toolchain is required—install on Linux, macOS, Windows, or Google Colab.
 
 ## Installation
 
@@ -48,7 +48,7 @@ pip install "./packages/nasca-client[anndata]"
 | `nasca-client profile` | 1-bp position-resolved stranded initiation profile query | Same connection, locus, filter, and masking options as `query` (without `--pseudocount` / `--dense`), plus `--out` |
 
 ```bash
-export NASCA_URL="https://nasca.example.org"
+export NASCA_URL="https://nasca.allthingsgenome.org"
 # Optional Bearer token for collaborator/admin quotas:
 # export NASCA_TOKEN="nsc_..."
 
@@ -90,7 +90,7 @@ Notes:
 from nasca_client import RemoteNascaDB
 
 with RemoteNascaDB(
-    "https://nasca.example.org",
+    "https://nasca.allthingsgenome.org",
     api_key=None,         # Defaults to NASCA_TOKEN env var
     timeout=60.0,         # Per-request HTTP timeout (seconds)
     poll_interval=0.25,   # Initial async job poll interval (seconds, backs off to 2.0s)
