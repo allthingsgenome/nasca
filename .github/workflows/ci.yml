@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust (test + clippy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Run cargo test
+        run: cargo test --workspace
+      - name: Run cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  python:
+    name: Python + Rust Extension (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install dependencies and build nasca._core
+        run: |
+          python -m pip install --upgrade pip
+          pip install "maturin>=1.8.3,<2.0"
+          pip install -e ./packages/nasca-client
+          maturin develop --release --extras dev,server
+      - name: Verify CLI entrypoints
+        run: |
+          nasca --help
+          nasca-client --help
+      - name: Run full pytest suite
+        run: pytest -v
+
+  nasca-client-standalone:
+    name: Pure-Python nasca-client (no Rust)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install standalone nasca-client without Rust
+        run: |
+          python -m pip install --upgrade pip
+          pip install "./packages/nasca-client[anndata]" pytest
+      - name: Verify CLI and run pure-Python client tests
+        run: |
+          nasca-client --help
+          pytest tests/test_wire_and_client.py -v

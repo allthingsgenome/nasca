@@ -1,0 +1,15 @@
+[package]
+name = "nasca-py"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/allthingsgenome/nasca"
+description = "PyO3 Python extension bindings for nasca-core"
+
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+nasca-core = { path = "../nasca-core" }
+pyo3 = { version = "0.23", features = ["extension-module"] }

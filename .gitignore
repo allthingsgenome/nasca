@@ -1,0 +1,16 @@
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+
+# git worktrees and superpowers scratch
+.worktrees/
+.superpowers/
+docs/superpowers/
+
+# build artifacts
+/target/
+__pycache__/
+*.pyc
+*.so
+*.egg-info/
+.pytest_cache/

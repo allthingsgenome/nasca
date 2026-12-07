@@ -1,0 +1,90 @@
+# Example configuration for `nasca serve --config nasca-server.toml`
+# Headless HTTP Query API server defaults for a self-hosted Nasca database.
+
+[server]
+# Public-only Nasca database directory (keep unpublished private libraries in a separate DB)
+db_path = "/path/to/public_nasca_db"
+# Bind to loopback when fronting with Caddy, Nginx, or another reverse proxy
+host = "127.0.0.1"
+port = 8765
+# Trust CF-Connecting-IP ONLY when peer socket is loopback (127.0.0.1 / ::1).
+# Note: code default is true for Cloudflare Tunnel setups; set false when
+# fronting with Nginx/Caddy without Cloudflare so spoofed headers are ignored.
+trust_cloudflare_headers = false
+# Optional CORS origins for an external browser client (leave empty if API-only)
+cors_origins = []
+# How often to check catalog.sqlite for new ingests / `nasca compact` runs (seconds)
+reload_check_interval_seconds = 5.0
+# Extra-metadata keys stripped from public /v1/catalog/libraries and obs responses
+# (code default strips internal staging key ["pull_ephemeral"] when omitted)
+strip_extra_meta_keys = []
+# Static SPA frontend serving (code default is true, serving web_dir only if set or ./web/dist exists).
+# Keep serve_web = false for headless API-only mode, or set serve_web = true with web_dir below.
+serve_web = false
+# web_dir = "/path/to/built_frontend/dist"
+
+[engine]
+# Dedicated Rust Rayon pools prevent large BED scans from blocking fast interactive lookups
+interactive_threads = 4
+batch_threads = 4
+# Lower per-cursor LRU cache (8 blocks vs local default 64) bounds multi-chunk server RAM
+cache_blocks = 8
+max_concurrent_interactive = 4
+max_concurrent_batch = 1
+
+[limits]
+# Queries within sync thresholds return HTTP 200 immediately; larger ones return HTTP 202 async jobs
+sync_max_loci = 500
+sync_max_total_bp = 200000
+sync_max_profile_loci = 25
+sync_max_profile_bp = 15000
+sync_timeout_seconds = 45.0
+
+# Hard fail-fast ceilings for anonymous callers
+max_loci = 10000
+max_total_bp = 5000000
+max_profile_loci = 200
+max_profile_total_bp = 100000
+
+# Higher ceilings for callers presenting a collaborator or admin Bearer token
+collaborator_max_loci = 20000
+collaborator_max_total_bp = 10000000
+collaborator_max_profile_loci = 500
+collaborator_max_profile_total_bp = 250000
+
+# Request and response byte ceilings
+max_request_bytes = 26214400       # 25 MiB
+max_response_bytes = 94371840      # 90 MiB
+max_queued_jobs = 16
+job_ttl_seconds = 900.0            # 15 minutes
+job_disk_quota_bytes = 2147483648  # 2 GiB
+# Optional explicit directory for ephemeral async job result files (defaults to system temp dir)
+# job_dir = "/tmp/nasca_server_jobs"
+
+[auth]
+# False = open public URL protected by rate limits + query caps.
+# Flip to true for invite-only mode requiring a Bearer token from keys_file.
+require_api_key = false
+# Optional separate TOML file (chmod 600, never commit!) holding SHA-256 hashed keys
+# generated via `nasca api-key generate --id <name> --tier collaborator|admin`.
+# keys_file = "/etc/nasca/keys.toml"
+
+[rate_limit]
+anonymous_rpm = 60
+anonymous_batch_per_hour = 10
+collaborator_rpm = 240
+collaborator_batch_per_hour = 60
+
+# Optional hosted reference genomes for zero-download remote BED queries (`--genome hg38`).
+# IMPORTANT: FASTAs MUST be uncompressed (.fa) with an adjacent .fai index (`samtools faidx`).
+# When `mappability` is configured, hosted BED queries enable mappability masking by default.
+#
+# [genomes.hg38]
+# fasta = "/path/to/genomes/hg38.fa"
+# mappability = "/path/to/genomes/hg38.k20.nmap"
+# annotations = "/path/to/genomes/hg38.genes.tsv.gz"
+#
+# [genomes.mm39]
+# fasta = "/path/to/genomes/mm39.fa"
+# mappability = "/path/to/genomes/mm39.k20.nmap"
+# annotations = "/path/to/genomes/mm39.genes.tsv.gz"
